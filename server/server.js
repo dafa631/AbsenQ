@@ -74,7 +74,7 @@ app.post('/api/data/:key', async (req, res) => {
 });
 
 app.use(express.static(path.join(__dirname, '../dist')));
-app.get('/{x:.*}', (req, res) => {
+app.get(/(.*)/, (req, res) => {
   res.sendFile(path.join(__dirname, '../dist/index.html'));
 });
 
