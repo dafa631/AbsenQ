@@ -2,6 +2,8 @@ import express from 'express';
 import cors from 'cors';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -9,7 +11,14 @@ const PORT = process.env.PORT || 3001;
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
-const dbPath = path.resolve(process.cwd(), 'database.sqlite');
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const seedPath = path.resolve(__dirname, '..', 'database.sqlite');
+// DB_PATH points at the Railway volume (e.g. /data/database.sqlite)
+const dbPath = path.resolve(process.env.DB_PATH || path.resolve(process.cwd(), 'database.sqlite'));
+fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+if (!fs.existsSync(dbPath) && fs.existsSync(seedPath) && seedPath !== dbPath) {
+  fs.copyFileSync(seedPath, dbPath); // first boot: seed from repo database
+}
 const db = new DatabaseSync(dbPath);
 
 // Initialize key-value store table
@@ -52,6 +61,13 @@ app.post('/api/data/:key', (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
+// Serve built frontend (production)
+const distDir = path.resolve(__dirname, '..', 'dist');
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.use((req, res) => res.sendFile(path.join(distDir, 'index.html')));
+}
+
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`Backend SQLite running on http://localhost:${PORT}`);
 });
