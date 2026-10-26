@@ -1,6 +1,6 @@
 import express from 'express';
 import cors from 'cors';
-import { DatabaseSync } from 'node:sqlite';
+import mysql from 'mysql2/promise';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -13,22 +13,38 @@ const PORT = process.env.PORT || 3001;
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
-const dbPath = path.resolve(process.cwd(), 'database.sqlite');
-const db = new DatabaseSync(dbPath);
+const pool = mysql.createPool({
+  host: process.env.MYSQLHOST || process.env.DB_HOST || 'localhost',
+  user: process.env.MYSQLUSER || process.env.DB_USER || 'root',
+  password: process.env.MYSQLPASSWORD || process.env.DB_PASSWORD || '',
+  database: process.env.MYSQLDATABASE || process.env.DB_NAME || 'railway',
+  port: process.env.MYSQLPORT || process.env.DB_PORT || 3306,
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0
+});
 
-// Initialize key-value store table
-db.exec(`
-  CREATE TABLE IF NOT EXISTS app_store (
-    key TEXT PRIMARY KEY,
-    value TEXT
-  )
-`);
-
-// Get all stored data
-app.get('/api/data', (req, res) => {
+async function initDb() {
   try {
-    const stmt = db.prepare('SELECT key, value FROM app_store');
-    const rows = stmt.all();
+    const connection = await pool.getConnection();
+    await connection.query(`
+      CREATE TABLE IF NOT EXISTS app_store (
+        \`key\` VARCHAR(255) PRIMARY KEY,
+        \`value\` LONGTEXT
+      ) ENGINE=InnoDB;
+    `);
+    connection.release();
+    console.log('Connected to MySQL and table verified.');
+  } catch (err) {
+    console.error('MySQL connection error:', err);
+  }
+}
+
+initDb();
+
+app.get('/api/data', async (req, res) => {
+  try {
+    const [rows] = await pool.query('SELECT `key`, `value` FROM app_store');
     const result = {};
     for (const row of rows) {
       try {
@@ -43,20 +59,20 @@ app.get('/api/data', (req, res) => {
   }
 });
 
-// Save or update specific key
-app.post('/api/data/:key', (req, res) => {
+app.post('/api/data/:key', async (req, res) => {
   try {
     const { key } = req.params;
     const value = JSON.stringify(req.body.value);
-    const stmt = db.prepare('INSERT INTO app_store (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = ?');
-    stmt.run(key, value, value);
+    await pool.query(
+      'INSERT INTO app_store (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = ?',
+      [key, value, value]
+    );
     res.json({ success: true, key });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-// Serve static frontend
 app.use(express.static(path.join(__dirname, '../dist')));
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, '../dist/index.html'));

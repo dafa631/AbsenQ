@@ -8,7 +8,7 @@ export async function fetchAllData() {
       return json.data;
     }
   } catch (err) {
-    console.warn('Backend SQLite offline, falling back to localStorage.', err);
+    console.warn('Backend MySQL offline, falling back to localStorage.', err);
   }
   return null;
 }
@@ -21,6 +21,6 @@ export async function saveDataKey(key, value) {
       body: JSON.stringify({ value })
     });
   } catch (err) {
-    console.warn(`Failed to sync key ${key} to backend SQLite.`, err);
+    console.warn(`Failed to sync key ${key} to backend MySQL.`, err);
   }
 }
