@@ -38,6 +38,7 @@ export default function LoginPage({
   // Modal State for Portal Layanan Publik (Izin & Cek Kehadiran)
   const [layananModal, setLayananModal] = useState(null); // 'izin' | 'cek' | null
   const [successNotif, setSuccessNotif] = useState(null);
+  const [layananError, setLayananError] = useState(null);
 
   // Form Pengajuan Izin Publik
   const [formIzin, setFormIzin] = useState({
@@ -71,6 +72,13 @@ export default function LoginPage({
 
   const handleLayananIzinSubmit = (e) => {
     e.preventDefault();
+    setLayananError(null);
+
+    if (!formIzin.fileLampiran) {
+      setLayananError('Upload Surat Sakit / Bukti Izin wajib diisi!');
+      return;
+    }
+
     if (onAjukanIzin) {
       onAjukanIzin({
         id: `IZN-${Date.now().toString().slice(-4)}`,
@@ -84,7 +92,7 @@ export default function LoginPage({
         tanggalSelesai: formIzin.tanggal,
         status: 'Menunggu Review',
         lampiran: formIzin.fileName || (formIzin.jenis === 'Sakit' ? 'surat_keterangan_dokter.pdf' : null),
-        fileData: formIzin.fileLampiran || null,
+        fileData: null,
         dokumenBukti: formIzin.fileName || 'surat_keterangan.pdf',
         createdAt: new Date().toISOString()
       });
@@ -210,19 +218,8 @@ export default function LoginPage({
           setIsLoading(false);
         }
       } else {
-        // Fallback for custom input during testing
-        const isSuper = cleanId.includes('admin');
-        const isWali = cleanId.includes('wali') || cleanId.includes('mulyadi');
-        onLogin({
-          id: `USR-${Date.now().toString().slice(-4)}`,
-          username: cleanId.split('@')[0],
-          name: cleanId.split('@')[0].toUpperCase(),
-          email: cleanId.includes('@') ? cleanId : `${cleanId}@sman1teladan.sch.id`,
-          role: isSuper ? 'superadmin' : isWali ? 'walikelas' : 'petugas',
-          assignedClass: isWali ? 'XII MIPA 1' : null,
-          guruId: null,
-          jabatan: isSuper ? 'Super Administrator' : isWali ? 'Wali Kelas XII MIPA 1' : 'Petugas Piket'
-        });
+        setErrorMsg('Akun tidak terdaftar dalam data petugas. Hubungi Administrator.');
+        setIsLoading(false);
       }
     }, 600);
   };
@@ -400,7 +397,7 @@ export default function LoginPage({
             <Lock className="w-3 h-3 text-slate-400" />
             <span>Koneksi aman terenkripsi SSL 256-Bit</span>
           </p>
-          <p>© 2026 PresensiQ SMAN 1 Teladan • All Rights Reserved</p>
+          <p>© 2026 PecelProject • All Rights Reserved</p>
         </div>
       </div>
 
@@ -429,6 +426,12 @@ export default function LoginPage({
               </div>
             ) : (
               <form onSubmit={handleLayananIzinSubmit} className="p-5 space-y-3.5 text-xs">
+                {layananError && (
+                  <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg font-semibold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
+                    <span>{layananError}</span>
+                  </div>
+                )}
                 <div>
                   <label className="font-semibold text-slate-700 block mb-1">Nama Lengkap Siswa</label>
                   <input

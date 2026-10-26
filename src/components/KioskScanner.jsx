@@ -152,7 +152,7 @@ export default function KioskScanner({
     setRecentScans(prev => [scanRecord, ...prev.slice(0, 4)]);
 
     // Callback to persist in parent state
-    onRecordAttendance({
+    const res = onRecordAttendance({
       personId: person.id,
       tipePerson: isStudent ? 'siswa' : 'guru',
       nama: person.nama,
@@ -163,6 +163,16 @@ export default function KioskScanner({
       metode: method,
       phoneTarget: isStudent ? person.phoneOrtu : person.phone
     });
+
+    if (res && res.success === false) {
+      if (soundEnabled) playErrorSound();
+      setLastResult({
+        success: false,
+        message: res.message,
+        timestamp: timeStr,
+        person
+      });
+    }
   };
 
   const handleManualSubmit = (e) => {

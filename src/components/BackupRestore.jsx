@@ -261,7 +261,7 @@ export default function BackupRestore({
           className="flex items-center justify-center gap-2 px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition-all shrink-0"
         >
           <RotateCcw className="w-4 h-4" />
-          <span>Reset ke Data Demo</span>
+          <span>Reset Semua Data</span>
         </button>
       </div>
 

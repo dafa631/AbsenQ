@@ -129,44 +129,6 @@ export default function TopNavbar({
                 </div>
               </div>
 
-              {/* FITUR GANTI ROLE HANYA MUNCUL PADA SUPERADMIN */}
-              {userRole === 'superadmin' && (
-                <>
-                  <div className="px-2 py-1 font-semibold text-slate-400 text-[10px] uppercase tracking-wider">
-                    Simulasi Ganti Role Akses
-                  </div>
-                  <button
-                    onClick={() => setUserRole('superadmin')}
-                    className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between ${
-                      userRole === 'superadmin' ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    <span>Superadmin</span>
-                    {userRole === 'superadmin' && <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600" />}
-                  </button>
-                  <button
-                    onClick={() => setUserRole('petugas')}
-                    className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between ${
-                      userRole === 'petugas' ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    <span>Petugas Piket</span>
-                    {userRole === 'petugas' && <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600" />}
-                  </button>
-                  <button
-                    onClick={() => setUserRole('walikelas')}
-                    className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between ${
-                      userRole === 'walikelas' ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    <span>Wali Kelas (XII MIPA 1)</span>
-                    {userRole === 'walikelas' && <CheckCircle2 className="w-3.5 h-3.5 text-indigo-600" />}
-                  </button>
-
-                  <div className="my-1 border-t border-slate-100"></div>
-                </>
-              )}
-
               <button
                 onClick={onLogout}
                 className="w-full text-left px-2.5 py-1.5 rounded-lg flex items-center gap-2 text-rose-600 hover:bg-rose-50 font-medium"

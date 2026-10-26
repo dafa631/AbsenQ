@@ -19,6 +19,7 @@ import LoginPage from './components/LoginPage';
 import PengaturanSekolah from './components/PengaturanSekolah';
 import GenerateQrMassal from './components/GenerateQrMassal';
 import BackupRestore from './components/BackupRestore';
+import { fetchAllData, saveDataKey } from './services/api';
 
 import { 
   INITIAL_SCHOOL_CONFIG,
@@ -112,53 +113,84 @@ export default function App() {
 
   const classesNames = classesDetail.map(c => c.nama);
 
-  // Sync to localStorage
+  // Fetch from backend SQLite on mount
+  useEffect(() => {
+    fetchAllData().then(data => {
+      if (data) {
+        if (data.presensi_user !== undefined) setCurrentUser(data.presensi_user);
+        if (data.presensi_school_config) setSchoolConfig(data.presensi_school_config);
+        if (data.presensi_classes_detail) setClassesDetail(data.presensi_classes_detail);
+        if (data.presensi_teachers) setTeachers(data.presensi_teachers);
+        if (data.presensi_petugas_list) setPetugasList(data.presensi_petugas_list);
+        if (data.presensi_pengajuan_izin) setPengajuanIzinList(data.presensi_pengajuan_izin);
+        if (data.presensi_students) setStudents(data.presensi_students);
+        if (data.presensi_attendance) setAttendance(data.presensi_attendance);
+        if (data.presensi_holidays) setHolidays(data.presensi_holidays);
+        if (data.presensi_waconfig) setWaConfig(data.presensi_waconfig);
+        if (data.presensi_walogs) setWaLogs(data.presensi_walogs);
+      }
+    });
+  }, []);
+
+  // Sync to localStorage & SQLite Backend
   useEffect(() => {
     if (currentUser) {
       localStorage.setItem('presensi_user', JSON.stringify(currentUser));
+      saveDataKey('presensi_user', currentUser);
     } else {
       localStorage.removeItem('presensi_user');
+      saveDataKey('presensi_user', null);
     }
   }, [currentUser]);
 
   useEffect(() => {
     localStorage.setItem('presensi_school_config', JSON.stringify(schoolConfig));
+    saveDataKey('presensi_school_config', schoolConfig);
   }, [schoolConfig]);
 
   useEffect(() => {
     localStorage.setItem('presensi_classes_detail', JSON.stringify(classesDetail));
+    saveDataKey('presensi_classes_detail', classesDetail);
   }, [classesDetail]);
 
   useEffect(() => {
     localStorage.setItem('presensi_teachers', JSON.stringify(teachers));
+    saveDataKey('presensi_teachers', teachers);
   }, [teachers]);
 
   useEffect(() => {
     localStorage.setItem('presensi_petugas_list', JSON.stringify(petugasList));
+    saveDataKey('presensi_petugas_list', petugasList);
   }, [petugasList]);
 
   useEffect(() => {
     localStorage.setItem('presensi_pengajuan_izin', JSON.stringify(pengajuanIzinList));
+    saveDataKey('presensi_pengajuan_izin', pengajuanIzinList);
   }, [pengajuanIzinList]);
 
   useEffect(() => {
     localStorage.setItem('presensi_students', JSON.stringify(students));
+    saveDataKey('presensi_students', students);
   }, [students]);
 
   useEffect(() => {
     localStorage.setItem('presensi_attendance', JSON.stringify(attendance));
+    saveDataKey('presensi_attendance', attendance);
   }, [attendance]);
 
   useEffect(() => {
     localStorage.setItem('presensi_holidays', JSON.stringify(holidays));
+    saveDataKey('presensi_holidays', holidays);
   }, [holidays]);
 
   useEffect(() => {
     localStorage.setItem('presensi_waconfig', JSON.stringify(waConfig));
+    saveDataKey('presensi_waconfig', waConfig);
   }, [waConfig]);
 
   useEffect(() => {
     localStorage.setItem('presensi_walogs', JSON.stringify(waLogs));
+    saveDataKey('presensi_walogs', waLogs);
   }, [waLogs]);
 
   // Toast Helper
@@ -305,6 +337,24 @@ export default function App() {
   // Handler: Scan Attendance from Kiosk
   const handleRecordAttendance = (record) => {
     const today = new Date().toISOString().slice(0, 10);
+    
+    // Check if already recorded today for this person & scanType
+    const existing = attendance.find(a => a.tanggal === today && a.personId === record.personId);
+    if (existing) {
+      if (record.scanType === 'masuk' && existing.jamMasuk) {
+        return { success: false, message: `${record.nama} sudah melakukan presensi MASUK hari ini pada pukul ${existing.jamMasuk}!` };
+      }
+      if (record.scanType === 'pulang' && existing.jamPulang) {
+        return { success: false, message: `${record.nama} sudah melakukan presensi PULANG hari ini pada pukul ${existing.jamPulang}!` };
+      }
+      // If scanning pulang and existing has masuk but no pulang, update it
+      if (record.scanType === 'pulang' && !existing.jamPulang) {
+        setAttendance(prev => prev.map(a => a.id === existing.id ? { ...a, jamPulang: record.jam } : a));
+        showToast(`Presensi Pulang ${record.nama} berhasil dicatat!`);
+        return { success: true };
+      }
+    }
+
     const newEntry = {
       id: `ATT-${Date.now().toString().slice(-4)}`,
       tanggal: today,
@@ -312,7 +362,7 @@ export default function App() {
       tipePerson: record.tipePerson,
       nama: record.nama,
       kelas: record.kelas,
-      jamMasuk: record.scanType === 'masuk' ? record.jam : '06:40:00',
+      jamMasuk: record.scanType === 'masuk' ? record.jam : null,
       jamPulang: record.scanType === 'pulang' ? record.jam : null,
       status: 'Hadir',
       metode: record.metode,
@@ -345,6 +395,7 @@ export default function App() {
     }
 
     showToast(`Presensi ${record.nama} berhasil dicatat!`);
+    return { success: true };
   };
 
   // Student CRUD

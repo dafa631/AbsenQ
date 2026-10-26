@@ -7,7 +7,8 @@ import {
   Trash2, 
   Users, 
   School,
-  X 
+  X,
+  Upload 
 } from 'lucide-react';
 
 export default function DataGuru({ 
@@ -38,6 +39,17 @@ export default function DataGuru({
     t.nip.includes(searchTerm) || 
     t.mapel.toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  const handlePhotoChange = (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        setFormData(prev => ({ ...prev, foto: reader.result }));
+      };
+      reader.readAsDataURL(file);
+    }
+  };
 
   const handleOpenAdd = () => {
     setEditingTeacher(null);
@@ -201,6 +213,22 @@ export default function DataGuru({
             </div>
 
             <form onSubmit={handleSubmit} className="p-5 space-y-3.5 text-xs">
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">Foto Guru</label>
+                <div className="flex items-center gap-3">
+                  <img 
+                    src={formData.foto || 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80'} 
+                    alt="Preview" 
+                    className="w-12 h-12 rounded-full object-cover border border-slate-200"
+                  />
+                  <label className="cursor-pointer px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Unggah Foto</span>
+                    <input type="file" accept="image/*" onChange={handlePhotoChange} className="hidden" />
+                  </label>
+                </div>
+              </div>
+
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">Nama Lengkap & Gelar</label>
                 <input
