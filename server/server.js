@@ -3,6 +3,7 @@ import cors from 'cors';
 import mysql from 'mysql2/promise';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import bcrypt from 'bcryptjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -41,7 +42,88 @@ async function initDb() {
   }
 }
 
-initDb();
+async function seedDefaultData() {
+  try {
+    const [rows] = await pool.query('SELECT `key`, `value` FROM app_store');
+    const existing = {};
+    for (const row of rows) {
+      try {
+        existing[row.key] = JSON.parse(row.value);
+      } catch (e) {
+        existing[row.key] = row.value;
+      }
+    }
+
+    const defaults = {
+      presensi_petugas_list: [
+        {
+          id: 'USR-001',
+          username: 'superadmin',
+          email: 'admin@sman1teladan.sch.id',
+          password: 'admin123',
+          role: 'superadmin',
+          nama: 'Super Administrator',
+          guruId: null,
+          statusAktif: true
+        }
+      ],
+      presensi_school_config: {
+        namaSekolah: 'SMAN 1 Teladan',
+        alamatSekolah: 'Jl. Pendidikan No. 45, Kota Teladan',
+        telepon: '(021) 7890123',
+        website: 'sman1teladan.sch.id',
+        logoUrl: '',
+        tahunAjaran: '2026/2027',
+        semester: 'Ganjil',
+        jamMasuk: '07:00',
+        toleransiKeterlambatan: '07:15',
+        jamPulang: '15:00',
+        hariKerja: ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'],
+        kepalaSekolah: '',
+        nipKepalaSekolah: ''
+      },
+      presensi_classes_detail: [],
+      presensi_teachers: [],
+      presensi_students: [],
+      presensi_attendance: [],
+      presensi_holidays: [],
+      presensi_waconfig: {
+        autoSendMasuk: false,
+        autoSendPulang: false,
+        templateMasuk: 'Yth. Orang Tua/Wali {nama} ({nama}), Ananda telah hadir di sekolah pada pukul {jam}. Terima kasih.',
+        templatePulang: 'Yth. Orang Tua/Wali {nama} ({nama}), Ananda telah meninggalkan sekolah pada pukul {jam}. Terima kasih.'
+      },
+      presensi_walogs: [],
+      presensi_pengajuan_izin: []
+    };
+
+    for (const [key, value] of Object.entries(defaults)) {
+      if (!existing[key]) {
+        let saveValue = value;
+        if (key === 'presensi_petugas_list') {
+          const hashedList = await Promise.all(
+            value.map(async (p) => {
+              if (p.password && !p.password.startsWith('$2b$')) {
+                return { ...p, password: await bcrypt.hash(p.password, 10) };
+              }
+              return p;
+            })
+          );
+          saveValue = hashedList;
+        }
+        await pool.query(
+          'INSERT INTO app_store (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = ?',
+          [key, JSON.stringify(saveValue), JSON.stringify(saveValue)]
+        );
+        console.log(`Seeded default data for key: ${key}`);
+      }
+    }
+  } catch (err) {
+    console.error('Seed default data error:', err);
+  }
+}
+
+initDb().then(seedDefaultData);
 
 app.get('/api/data', async (req, res) => {
   try {
