@@ -84,34 +84,43 @@ async function seedDefaultData() {
       presensi_pengajuan_izin: []
     };
 
-    // Handle petugas list separately with migration logic
+    // Ensure superadmin always exists and has correct role/password
     let petugasList = existing.presensi_petugas_list || [];
     
-    if (petugasList.length === 0) {
-      // Seed default superadmin if list is empty
-      petugasList = [
-        {
-          id: 'USR-001',
-          username: 'superadmin',
-          email: 'admin@sman1teladan.sch.id',
-          password: await bcrypt.hash('admin123', 10),
-          role: 'superadmin',
-          nama: 'Super Administrator',
-          guruId: null,
-          statusAktif: true
-        }
-      ];
+    const superadminIndex = petugasList.findIndex(p => p.username === 'superadmin' || p.role === 'superadmin');
+    const defaultSuperAdmin = {
+      id: 'USR-001',
+      username: 'superadmin',
+      email: 'admin@sman1teladan.sch.id',
+      password: await bcrypt.hash('admin123', 10),
+      role: 'superadmin',
+      nama: 'Super Administrator',
+      guruId: null,
+      statusAktif: true
+    };
+
+    if (superadminIndex === -1) {
+      petugasList.unshift(defaultSuperAdmin);
     } else {
-      // Migrate existing petugas: hash any plaintext passwords
-      petugasList = await Promise.all(
-        petugasList.map(async (p) => {
-          if (p.password && !p.password.startsWith('$2b$')) {
-            return { ...p, password: await bcrypt.hash(p.password, 10) };
-          }
-          return p;
-        })
-      );
+      // Force update superadmin credentials to ensure it works
+      petugasList[superadminIndex] = {
+        ...petugasList[superadminIndex],
+        username: 'superadmin',
+        role: 'superadmin',
+        password: await bcrypt.hash('admin123', 10),
+        statusAktif: true
+      };
     }
+
+    // Migrate other passwords if needed
+    petugasList = await Promise.all(
+      petugasList.map(async (p) => {
+        if (p.password && !p.password.startsWith('$2b$')) {
+          return { ...p, password: await bcrypt.hash(p.password, 10) };
+        }
+        return p;
+      })
+    );
 
     // Save petugas list
     await pool.query(
