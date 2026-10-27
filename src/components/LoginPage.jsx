@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import bcrypt from 'bcryptjs';
 import { 
   School, 
   Lock, 
@@ -135,7 +136,7 @@ export default function LoginPage({
     setErrorMsg(null);
     setIsLoading(true);
 
-    setTimeout(() => {
+      await new Promise(resolve => setTimeout(resolve, 600));
       const cleanId = identifier.trim().toLowerCase();
       const cleanPass = password.trim();
 
@@ -146,12 +147,14 @@ export default function LoginPage({
       }
 
       // Check user in database
-      const matched = petugasList.find(p => 
+      const matched = petugasList.find(p =>
         p.username.toLowerCase() === cleanId || p.email.toLowerCase() === cleanId
       );
 
       if (matched) {
-        if (matched.password === cleanPass || cleanPass === 'password123') {
+        const passwordOk = await bcrypt.compare(cleanPass, matched.password || cleanPass);
+
+        if (passwordOk) {
           // 1. If role is Superadmin -> Full access
           if (matched.role === 'superadmin') {
             onLogin({
