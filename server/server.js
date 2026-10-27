@@ -54,18 +54,6 @@ async function seedDefaultData() {
     }
 
     const defaults = {
-      presensi_petugas_list: [
-        {
-          id: 'USR-001',
-          username: 'superadmin',
-          email: 'admin@sman1teladan.sch.id',
-          password: 'admin123',
-          role: 'superadmin',
-          nama: 'Super Administrator',
-          guruId: null,
-          statusAktif: true
-        }
-      ],
       presensi_school_config: {
         namaSekolah: 'SMAN 1 Teladan',
         alamatSekolah: 'Jl. Pendidikan No. 45, Kota Teladan',
@@ -96,23 +84,48 @@ async function seedDefaultData() {
       presensi_pengajuan_izin: []
     };
 
+    // Handle petugas list separately with migration logic
+    let petugasList = existing.presensi_petugas_list || [];
+    
+    if (petugasList.length === 0) {
+      // Seed default superadmin if list is empty
+      petugasList = [
+        {
+          id: 'USR-001',
+          username: 'superadmin',
+          email: 'admin@sman1teladan.sch.id',
+          password: await bcrypt.hash('admin123', 10),
+          role: 'superadmin',
+          nama: 'Super Administrator',
+          guruId: null,
+          statusAktif: true
+        }
+      ];
+    } else {
+      // Migrate existing petugas: hash any plaintext passwords
+      petugasList = await Promise.all(
+        petugasList.map(async (p) => {
+          if (p.password && !p.password.startsWith('$2b$')) {
+            return { ...p, password: await bcrypt.hash(p.password, 10) };
+          }
+          return p;
+        })
+      );
+    }
+
+    // Save petugas list
+    await pool.query(
+      'INSERT INTO app_store (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = ?',
+      ['presensi_petugas_list', JSON.stringify(petugasList), JSON.stringify(petugasList)]
+    );
+    console.log(`Seeded/migrated presensi_petugas_list`);
+
+    // Seed other default data (only if missing)
     for (const [key, value] of Object.entries(defaults)) {
       if (!existing[key]) {
-        let saveValue = value;
-        if (key === 'presensi_petugas_list') {
-          const hashedList = await Promise.all(
-            value.map(async (p) => {
-              if (p.password && !p.password.startsWith('$2b$')) {
-                return { ...p, password: await bcrypt.hash(p.password, 10) };
-              }
-              return p;
-            })
-          );
-          saveValue = hashedList;
-        }
         await pool.query(
           'INSERT INTO app_store (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = ?',
-          [key, JSON.stringify(saveValue), JSON.stringify(saveValue)]
+          [key, JSON.stringify(value), JSON.stringify(value)]
         );
         console.log(`Seeded default data for key: ${key}`);
       }
