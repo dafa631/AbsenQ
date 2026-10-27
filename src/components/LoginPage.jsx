@@ -131,11 +131,12 @@ export default function LoginPage({
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg(null);
     setIsLoading(true);
 
+    try {
       await new Promise(resolve => setTimeout(resolve, 600));
       const cleanId = identifier.trim().toLowerCase();
       const cleanPass = password.trim();
@@ -148,7 +149,8 @@ export default function LoginPage({
 
       // Check user in database
       const matched = petugasList.find(p =>
-        p.username.toLowerCase() === cleanId || p.email.toLowerCase() === cleanId
+        (p.username && p.username.toLowerCase() === cleanId) || 
+        (p.email && p.email.toLowerCase() === cleanId)
       );
 
       if (matched) {
@@ -224,7 +226,10 @@ export default function LoginPage({
         setErrorMsg('Akun tidak terdaftar dalam data petugas. Hubungi Administrator.');
         setIsLoading(false);
       }
-    }, 600);
+    } catch (err) {
+      setErrorMsg('Terjadi kesalahan saat login. Coba lagi.');
+      setIsLoading(false);
+    }
   };
 
   return (
