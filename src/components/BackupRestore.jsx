@@ -180,7 +180,7 @@ export default function BackupRestore({
             <div>
               <h3 className="text-base font-bold text-slate-900">Cadangkan Data (Backup)</h3>
               <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Unduh seluruh data aplikasi ke dalam format JSON. File ini memuat data siswa, dewan guru, kelas rombel, akun petugas, konfigurasi WhatsApp, jadwal libur, dan seluruh rekam jejak presensi.
+                Unduh seluruh data aplikasi ke dalam format JSON. File ini memuat data siswa, dewan guru, kelas rombel, konfigurasi WhatsApp, jadwal libur, dan seluruh rekam jejak presensi.
               </p>
             </div>
 

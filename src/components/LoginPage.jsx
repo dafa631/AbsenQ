@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import bcrypt from 'bcryptjs';
+import { login, cekKehadiran, ajukanIzin } from '../services/api';
+import { todayLocal } from '../utils/date';
 import { 
   School, 
   Lock, 
@@ -21,13 +22,8 @@ import {
 
 export default function LoginPage({ 
   onLogin, 
-  petugasList = [], 
-  teachers = [], 
   classesDetail = [],
-  schoolConfig,
-  students = [],
-  attendance = [],
-  onAjukanIzin
+  schoolConfig
 }) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -44,13 +40,14 @@ export default function LoginPage({
   // Form Pengajuan Izin Publik
   const [formIzin, setFormIzin] = useState({
     nama: '',
-    kelas: classesDetail?.[0]?.nama || 'XII MIPA 1',
+    kelas: '',
     jenis: 'Sakit',
     keterangan: '',
-    tanggal: new Date().toISOString().split('T')[0],
+    tanggal: todayLocal(),
     fileLampiran: null,
     fileName: ''
   });
+  const [isSubmittingLayanan, setIsSubmittingLayanan] = useState(false);
 
   // Search Cek Kehadiran
   const [searchNisn, setSearchNisn] = useState('');
@@ -71,7 +68,7 @@ export default function LoginPage({
     }
   };
 
-  const handleLayananIzinSubmit = (e) => {
+  const handleLayananIzinSubmit = async (e) => {
     e.preventDefault();
     setLayananError(null);
 
@@ -80,54 +77,53 @@ export default function LoginPage({
       return;
     }
 
-    if (onAjukanIzin) {
-      onAjukanIzin({
-        id: `IZN-${Date.now().toString().slice(-4)}`,
-        nama: formIzin.nama,
-        kelas: formIzin.kelas,
-        tipe: formIzin.jenis,
+    setIsSubmittingLayanan(true);
+    try {
+      await ajukanIzin({
+        nama: formIzin.nama.trim(),
+        kelas: formIzin.kelas || classesDetail?.[0]?.nama || '',
         jenis: formIzin.jenis,
-        alasan: formIzin.keterangan,
         keterangan: formIzin.keterangan,
-        tanggalMulai: formIzin.tanggal,
-        tanggalSelesai: formIzin.tanggal,
-        status: 'Menunggu Review',
-        lampiran: formIzin.fileName || (formIzin.jenis === 'Sakit' ? 'surat_keterangan_dokter.pdf' : null),
-        fileData: null,
-        dokumenBukti: formIzin.fileName || 'surat_keterangan.pdf',
-        createdAt: new Date().toISOString()
+        tanggal: formIzin.tanggal,
+        fileName: formIzin.fileName
       });
+    } catch (err) {
+      setLayananError(err.message);
+      setIsSubmittingLayanan(false);
+      return;
     }
+    setIsSubmittingLayanan(false);
+
     setSuccessNotif('Pengajuan izin berhasil dikirim ke Wali Kelas!');
     setTimeout(() => {
       setSuccessNotif(null);
       setLayananModal(null);
       setFormIzin({
         nama: '',
-        kelas: classesDetail?.[0]?.nama || 'XII MIPA 1',
+        kelas: '',
         jenis: 'Sakit',
         keterangan: '',
-        tanggal: new Date().toISOString().split('T')[0],
+        tanggal: todayLocal(),
         fileLampiran: null,
         fileName: ''
       });
     }, 2000);
   };
 
-  const handleCekKehadiran = (e) => {
+  const handleCekKehadiran = async (e) => {
     e.preventDefault();
-    const query = searchNisn.trim().toLowerCase();
+    const query = searchNisn.trim();
     if (!query) return;
 
-    const matchedStudent = students.find(s => 
-      s.nisn.toLowerCase() === query || s.nama.toLowerCase().includes(query)
-    );
-
-    if (matchedStudent) {
-      const logs = attendance.filter(a => a.studentId === matchedStudent.id || a.nama === matchedStudent.nama);
-      setSearchResult({ student: matchedStudent, logs });
-    } else {
-      setSearchResult({ notFound: true });
+    try {
+      const res = await cekKehadiran(query);
+      if (res.notFound) {
+        setSearchResult({ notFound: true });
+      } else {
+        setSearchResult({ student: res.student, logs: res.logs });
+      }
+    } catch (err) {
+      setSearchResult({ error: err.message });
     }
   };
 
@@ -136,98 +132,20 @@ export default function LoginPage({
     setErrorMsg(null);
     setIsLoading(true);
 
+    const cleanId = identifier.trim();
+
+    if (!cleanId || !password) {
+      setErrorMsg('Silakan masukkan username/email dan kata sandi.');
+      setIsLoading(false);
+      return;
+    }
+
     try {
-      await new Promise(resolve => setTimeout(resolve, 600));
-      const cleanId = identifier.trim().toLowerCase();
-      const cleanPass = password.trim();
-
-      if (!cleanId || !cleanPass) {
-        setErrorMsg('Silakan masukkan username/email dan kata sandi.');
-        setIsLoading(false);
-        return;
-      }
-
-      // Check user in database
-      const matched = petugasList.find(p =>
-        (p.username && p.username.toLowerCase() === cleanId) || 
-        (p.email && p.email.toLowerCase() === cleanId)
-      );
-
-      if (matched) {
-        const passwordOk = await bcrypt.compare(cleanPass, matched.password || cleanPass);
-
-        if (passwordOk) {
-          // 1. If role is Superadmin -> Full access
-          if (matched.role === 'superadmin') {
-            onLogin({
-              id: matched.id,
-              username: matched.username,
-              name: matched.nama || 'Super Administrator',
-              email: matched.email,
-              role: 'superadmin',
-              assignedClass: null,
-              guruId: null,
-              jabatan: 'Kepala Sekolah & Administrator Utama'
-            });
-            return;
-          }
-
-          // 2. If account is linked to a teacher
-          if (matched.guruId) {
-            const guru = teachers.find(t => t.id === matched.guruId);
-            // Check if teacher is assigned to any class in Data Kelas
-            const assignedClassObj = classesDetail.find(c => c.waliKelasGuruId === matched.guruId);
-
-            if (assignedClassObj) {
-              // DETECTED: Akun terhubung ke guru yang menjadi Wali Kelas!
-              onLogin({
-                id: matched.id,
-                username: matched.username,
-                name: guru ? guru.nama : matched.nama,
-                email: matched.email,
-                role: 'walikelas',
-                assignedClass: assignedClassObj.nama,
-                guruId: matched.guruId,
-                jabatan: `Wali Kelas ${assignedClassObj.nama}`
-              });
-              return;
-            } else {
-              // Guru terhubung tapi belum ditugaskan sebagai wali kelas
-              onLogin({
-                id: matched.id,
-                username: matched.username,
-                name: guru ? guru.nama : matched.nama,
-                email: matched.email,
-                role: 'petugas',
-                assignedClass: null,
-                guruId: matched.guruId,
-                jabatan: 'Guru Pengajar (Bukan Wali Kelas)'
-              });
-              return;
-            }
-          }
-
-          // 3. Regular admin / petugas piket without teacher link
-          onLogin({
-            id: matched.id,
-            username: matched.username,
-            name: matched.nama || 'Petugas Presensi',
-            email: matched.email,
-            role: 'petugas',
-            assignedClass: null,
-            guruId: null,
-            jabatan: 'Petugas Piket Gerbang'
-          });
-        } else {
-          setErrorMsg('Kata sandi yang Anda masukkan salah. Silakan coba lagi.');
-          setIsLoading(false);
-        }
-      } else {
-        setErrorMsg('Akun tidak terdaftar dalam data petugas. Hubungi Administrator.');
-        setIsLoading(false);
-      }
+      // Verifikasi kredensial dilakukan di server; peran ditentukan oleh server.
+      const user = await login(cleanId, password, rememberMe);
+      onLogin(user);
     } catch (err) {
-      setErrorMsg('Terjadi kesalahan saat login. Coba lagi.');
+      setErrorMsg(err.status === 0 ? err.message : (err.message || 'Terjadi kesalahan saat login. Coba lagi.'));
       setIsLoading(false);
     }
   };
@@ -456,7 +374,7 @@ export default function LoginPage({
                   <div>
                     <label className="font-semibold text-slate-700 block mb-1">Kelas</label>
                     <select
-                      value={formIzin.kelas}
+                      value={formIzin.kelas || classesDetail?.[0]?.nama || ''}
                       onChange={(e) => setFormIzin({ ...formIzin, kelas: e.target.value })}
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg outline-none"
                     >
@@ -544,9 +462,10 @@ export default function LoginPage({
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold shadow-xs"
+                    disabled={isSubmittingLayanan}
+                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white rounded-lg font-semibold shadow-xs"
                   >
-                    Kirim Pengajuan
+                    {isSubmittingLayanan ? 'Mengirim...' : 'Kirim Pengajuan'}
                   </button>
                 </div>
               </form>
@@ -581,7 +500,7 @@ export default function LoginPage({
                     required
                     value={searchNisn}
                     onChange={(e) => setSearchNisn(e.target.value)}
-                    placeholder="Masukkan NISN atau Nama Siswa..."
+                    placeholder="Masukkan NISN atau Nama Lengkap Siswa..."
                     className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg outline-none font-medium"
                     autoFocus
                   />
@@ -596,7 +515,13 @@ export default function LoginPage({
 
               {searchResult?.notFound && (
                 <div className="p-4 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-center">
-                  Data siswa tidak ditemukan. Pastikan NISN atau ejaan nama sudah benar.
+                  Data siswa tidak ditemukan. Pastikan NISN atau ejaan nama lengkap sudah benar.
+                </div>
+              )}
+
+              {searchResult?.error && (
+                <div className="p-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-center">
+                  {searchResult.error}
                 </div>
               )}
 

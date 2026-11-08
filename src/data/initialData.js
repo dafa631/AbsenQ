@@ -1,3 +1,9 @@
+import {
+  DEFAULT_TEMPLATE_MASUK,
+  DEFAULT_TEMPLATE_PULANG,
+  DEFAULT_TEMPLATE_ALFA
+} from './waDefaults';
+
 export const INITIAL_SCHOOL_CONFIG = {
   namaSekolah: 'SMAN 1 Teladan',
   alamatSekolah: 'Jl. Pendidikan No. 45, Kota Teladan',
@@ -12,31 +18,24 @@ export const INITIAL_SCHOOL_CONFIG = {
   hariKerja: ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'],
   kepalaSekolah: '',
   nipKepalaSekolah: '',
+  autoAlfa: false,
+  jamBatasAlfa: '09:00',
 };
 
 export const INITIAL_CLASSES_DETAIL = [];
 export const INITIAL_CLASSES = [];
 export const INITIAL_TEACHERS = [];
-export const INITIAL_PETUGAS = [
-  {
-    id: 'USR-001',
-    username: 'superadmin',
-    email: 'admin@sman1teladan.sch.id',
-    password: 'admin123',
-    role: 'superadmin',
-    nama: 'Super Administrator',
-    guruId: null,
-    statusAktif: true,
-  }
-];
+
 export const INITIAL_STUDENTS = [];
 export const INITIAL_ATTENDANCE = [];
 export const INITIAL_HOLIDAYS = [];
 export const INITIAL_WA_CONFIG = {
   autoSendMasuk: false,
   autoSendPulang: false,
-  templateMasuk: 'Yth. Orang Tua/Wali {nama} ({kelas}), Ananda telah hadir di sekolah pada pukul {jam}. Terima kasih.',
-  templatePulang: 'Yth. Orang Tua/Wali {nama} ({kelas}), Ananda telah meninggalkan sekolah pada pukul {jam}. Terima kasih.',
+  autoSendAlfa: false,
+  templateMasuk: DEFAULT_TEMPLATE_MASUK,
+  templatePulang: DEFAULT_TEMPLATE_PULANG,
+  templateAlfa: DEFAULT_TEMPLATE_ALFA,
 };
 export const INITIAL_WA_LOGS = [];
 export const INITIAL_ANNOUNCEMENTS = [];

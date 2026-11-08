@@ -24,6 +24,9 @@ dist-ssr
 *.sln
 *.sw?
 
+# Penyimpanan file lokal (fallback tanpa MySQL)
+server/data
+
 # Environment Variables & Secrets
 .env
 .env.*

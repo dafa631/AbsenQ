@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { newId } from '../utils/id';
+import { todayLocal } from '../utils/date';
 import { 
   CalendarOff, 
   Plus, 
@@ -42,7 +44,7 @@ export default function HariLibur({ holidays, onAddHoliday, onDeleteHoliday, onB
 
   // Form State Tambah Manual
   const [formData, setFormData] = useState({
-    tanggal: new Date().toISOString().split('T')[0],
+    tanggal: todayLocal(),
     keterangan: '',
     tipe: 'Nasional',
   });
@@ -59,11 +61,11 @@ export default function HariLibur({ holidays, onAddHoliday, onDeleteHoliday, onB
     if (!formData.keterangan) return;
     onAddHoliday({
       ...formData,
-      id: `HOL-${Date.now().toString().slice(-4)}`
+      id: newId('HOL')
     });
     setModalOpen(false);
     setFormData({
-      tanggal: new Date().toISOString().split('T')[0],
+      tanggal: todayLocal(),
       keterangan: '',
       tipe: 'Nasional',
     });

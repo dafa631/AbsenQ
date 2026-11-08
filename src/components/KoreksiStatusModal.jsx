@@ -8,7 +8,7 @@ export default function KoreksiStatusModal({
 }) {
   const [status, setStatus] = useState(attendanceItem.status || 'Hadir');
   const [keterangan, setKeterangan] = useState(attendanceItem.keterangan || '');
-  const [sendWa, setSendWa] = useState(true);
+  const [sendWa, setSendWa] = useState(false);
 
   const handleSubmit = (e) => {
     e.preventDefault();

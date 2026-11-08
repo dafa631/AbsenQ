@@ -12,6 +12,7 @@ import {
   AlertCircle 
 } from 'lucide-react';
 
+
 export default function DataPetugas({ 
   petugasList, 
   teachers, 
@@ -57,14 +58,14 @@ export default function DataPetugas({
     setFormData({
       username: p.username,
       email: p.email,
-      password: p.password || '',
+      password: '',
       role: p.role,
       guruId: p.guruId || '',
     });
     setModalOpen(true);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg(null);
 
@@ -79,32 +80,25 @@ export default function DataPetugas({
       }
     }
 
-    const selectedGuru = teachers.find(t => t.id === formData.guruId);
-    const namaUser = selectedGuru ? selectedGuru.nama : (formData.username.toUpperCase());
+    // Hashing password, validasi, dan pembuatan ID dilakukan di server.
+    const payload = {
+      username: formData.username.trim(),
+      email: formData.email.trim(),
+      password: formData.password,
+      role: formData.role,
+      guruId: formData.guruId || null,
+    };
 
-    if (editingPetugas) {
-      onUpdatePetugas({
-        ...editingPetugas,
-        username: formData.username.trim(),
-        email: formData.email.trim(),
-        password: formData.password || editingPetugas.password,
-        role: formData.role,
-        guruId: formData.guruId || null,
-        nama: namaUser,
-      });
-    } else {
-      onAddPetugas({
-        id: `USR-${Date.now().toString().slice(-4)}`,
-        username: formData.username.trim(),
-        email: formData.email.trim(),
-        password: formData.password || 'password123',
-        role: formData.role,
-        guruId: formData.guruId || null,
-        nama: namaUser,
-        statusAktif: true,
-      });
+    try {
+      if (editingPetugas) {
+        await onUpdatePetugas(editingPetugas.id, payload);
+      } else {
+        await onAddPetugas(payload);
+      }
+      setModalOpen(false);
+    } catch (err) {
+      setErrorMsg(err.message);
     }
-    setModalOpen(false);
   };
 
   const getGuruDetails = (guruId) => {
@@ -305,6 +299,7 @@ export default function DataPetugas({
                 <input
                   type="password"
                   required={!editingPetugas}
+                  minLength={6}
                   value={formData.password}
                   onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                   placeholder="••••••••"

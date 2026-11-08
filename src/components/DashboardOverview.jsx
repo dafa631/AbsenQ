@@ -1,4 +1,6 @@
 import React from 'react';
+import { todayLocal } from '../utils/date';
+import { isSystemAlfa } from '../utils/attendanceMerge';
 import { 
   Users, 
   UserCheck, 
@@ -41,16 +43,42 @@ export default function DashboardOverview({
     return isWaliKelas && assignedClass ? a.kelas === assignedClass : true;
   });
 
-  const hadirCount = relevantAttendance.filter(a => a.status === 'Hadir').length;
-  const sakitCount = relevantAttendance.filter(a => a.status === 'Sakit').length;
-  const izinCount = relevantAttendance.filter(a => a.status === 'Izin').length;
-  const alfaCount = relevantAttendance.filter(a => a.status === 'Alfa').length;
+  // Ringkasan hanya untuk hari ini
+  const today = todayLocal();
+  const todayAttendance = relevantAttendance.filter(a => a.tanggal === today);
+
+  const hadirCount = todayAttendance.filter(a => a.status === 'Hadir').length;
+  const sakitCount = todayAttendance.filter(a => a.status === 'Sakit').length;
+  const izinCount = todayAttendance.filter(a => a.status === 'Izin').length;
+  const alfaCount = todayAttendance.filter(a => a.status === 'Alfa').length;
+
+  // Aktivitas terbaru: presensi nyata (alfa otomatis tidak ditampilkan agar tidak memenuhi daftar)
+  const recentActivity = relevantAttendance.filter(a => !isSystemAlfa(a));
   const belumAbsen = Math.max(0, totalStudents - hadirCount - sakitCount - izinCount - alfaCount);
 
   const hadirPercentage = totalStudents > 0 ? Math.round((hadirCount / totalStudents) * 100) : 0;
 
-  // Detect students with 3+ days consecutive absence (Alfa)
-  const warningStudents = relevantStudents.filter(s => s.consecutiveAlfa >= 3);
+  // Siswa dengan Alfa 3+ hari berturut-turut, dihitung dari catatan presensi terbaru per siswa
+  const logsByStudent = new Map();
+  for (const a of attendance) {
+    if (a.tipePerson !== 'siswa') continue;
+    if (!logsByStudent.has(a.personId)) logsByStudent.set(a.personId, []);
+    logsByStudent.get(a.personId).push(a);
+  }
+  const countConsecutiveAlfa = (studentId) => {
+    const logs = (logsByStudent.get(studentId) || [])
+      .slice()
+      .sort((x, y) => String(y.tanggal).localeCompare(String(x.tanggal)));
+    let count = 0;
+    for (const log of logs) {
+      if (log.status !== 'Alfa') break;
+      count += 1;
+    }
+    return count;
+  };
+  const warningStudents = relevantStudents
+    .map(s => ({ ...s, consecutiveAlfa: countConsecutiveAlfa(s.id) }))
+    .filter(s => s.consecutiveAlfa >= 3);
 
   // Pending leave requests for this class
   const pendingRequests = pengajuanIzinList ? pengajuanIzinList.filter(p => {
@@ -285,7 +313,7 @@ export default function DashboardOverview({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {relevantAttendance.slice(0, 6).map((att) => {
+              {recentActivity.slice(0, 6).map((att) => {
                 const isLate = att.keterangan && att.keterangan.includes('Terlambat');
                 return (
                   <tr key={att.id} className="hover:bg-slate-50/60 transition-colors">

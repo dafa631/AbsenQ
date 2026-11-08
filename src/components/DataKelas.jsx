@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { newId } from '../utils/id';
 import { 
   Building2, 
   Plus, 
@@ -66,7 +67,7 @@ export default function DataKelas({
       });
     } else {
       onAddClass({
-        id: `CLS-${Date.now().toString().slice(-4)}`,
+        id: newId('CLS'),
         ...formData,
         waliKelasGuruId: formData.waliKelasGuruId || null,
       });

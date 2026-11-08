@@ -10,14 +10,18 @@ import {
   Image as ImageIcon,
   ShieldCheck,
   Building,
-  RotateCcw
+  RotateCcw,
+  UserX
 } from 'lucide-react';
+import { runAlfaNow } from '../services/api';
 
 const HARI_LIST = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 
 export default function PengaturanSekolah({ schoolConfig, onSaveConfig }) {
   const [formData, setFormData] = useState({ ...schoolConfig });
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [alfaRunning, setAlfaRunning] = useState(false);
+  const [alfaResult, setAlfaResult] = useState(null); // { success, text }
 
   const handleChange = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -49,6 +53,25 @@ export default function PengaturanSekolah({ schoolConfig, onSaveConfig }) {
         handleChange('logoUrl', evt.target.result);
       };
       reader.readAsDataURL(file);
+    }
+  };
+
+  const handleRunAlfa = async () => {
+    if (!window.confirm('Catat alfa sekarang untuk semua siswa aktif yang belum punya catatan presensi hari ini?\n\nPastikan pengaturan di bawah sudah DISIMPAN dan hari ini memang hari efektif sekolah.')) return;
+    setAlfaRunning(true);
+    setAlfaResult(null);
+    try {
+      const res = await runAlfaNow();
+      if (res.status === 'done') {
+        const wa = res.whatsapp === 'sending' ? ' Pesan WhatsApp sedang dikirim di latar belakang.' : '';
+        setAlfaResult({ success: true, text: `${res.created} siswa dicatat alfa untuk ${res.date}.${wa}` });
+      } else {
+        setAlfaResult({ success: false, text: res.reason });
+      }
+    } catch (err) {
+      setAlfaResult({ success: false, text: err.message });
+    } finally {
+      setAlfaRunning(false);
     }
   };
 
@@ -279,6 +302,69 @@ export default function PengaturanSekolah({ schoolConfig, onSaveConfig }) {
               <span className="text-[10px] text-slate-400 mt-1 block">Waktu dibukanya presensi pulang</span>
             </div>
           </div>
+        </div>
+
+        {/* Section 3b: Alfa Otomatis */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-2xs space-y-4">
+          <div className="flex items-center gap-2 pb-3 border-b border-slate-100 text-slate-900 font-bold">
+            <UserX className="w-4 h-4 text-rose-600" />
+            <span>Pencatatan Alfa Otomatis</span>
+          </div>
+
+          <label className="flex items-start gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(formData.autoAlfa)}
+              onChange={(e) => handleChange('autoAlfa', e.target.checked)}
+              className="mt-0.5 rounded text-indigo-600 focus:ring-indigo-500"
+            />
+            <span>
+              <span className="font-semibold text-slate-800 block">Catat siswa yang belum presensi sebagai Alfa</span>
+              <span className="text-[11px] text-slate-500">
+                Setiap hari kerja setelah batas jam di bawah, siswa aktif tanpa catatan presensi (hadir, sakit, izin, dispensasi) dicatat Alfa oleh server.
+                Hari libur dan hari di luar hari kerja dilewati. Jika belum ada satu pun presensi masuk hari itu, proses dilewati.
+                Siswa yang scan setelah dicatat alfa otomatis dikoreksi menjadi Hadir (terlambat).
+              </span>
+            </span>
+          </label>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+            <div>
+              <label className="font-semibold text-slate-700 block mb-1">Batas Jam Alfa (WIB)</label>
+              <input
+                type="time"
+                value={formData.jamBatasAlfa || '09:00'}
+                onChange={(e) => handleChange('jamBatasAlfa', e.target.value)}
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg outline-none font-mono font-bold text-rose-600"
+              />
+              <span className="text-[10px] text-slate-400 mt-1 block">Tanpa presensi hingga jam ini = Alfa</span>
+            </div>
+            <div className="sm:col-span-2 flex flex-col sm:flex-row sm:items-center gap-3">
+              <button
+                type="button"
+                onClick={handleRunAlfa}
+                disabled={alfaRunning}
+                className="px-3 py-2 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 text-rose-700 border border-rose-200 rounded-lg font-semibold"
+              >
+                {alfaRunning ? 'Memproses...' : 'Catat Alfa Sekarang'}
+              </button>
+              <span className="text-[10px] text-slate-400">Simpan pengaturan terlebih dahulu sebelum menjalankan.</span>
+            </div>
+          </div>
+
+          {alfaResult && (
+            <div className={`p-3 border rounded-xl text-xs ${
+              alfaResult.success
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-amber-50 border-amber-200 text-amber-800'
+            }`}>
+              {alfaResult.text}
+            </div>
+          )}
+
+          <p className="text-[11px] text-slate-400">
+            Kirim pesan WhatsApp ke orang tua untuk alfa diatur di halaman WhatsApp Gateway.
+          </p>
         </div>
 
         {/* Section 4: Hari Kerja Efektif */}

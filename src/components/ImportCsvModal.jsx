@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { newId } from '../utils/id';
 import { X, Upload, FileText, CheckCircle2, AlertCircle, Download } from 'lucide-react';
 
 export default function ImportCsvModal({ onImportSuccess, onClose }) {
@@ -46,7 +47,7 @@ export default function ImportCsvModal({ onImportSuccess, onClose }) {
           const cols = lines[i].split(',').map(c => c.trim());
           if (cols.length >= 4) {
             data.push({
-              id: `STD-IMP-${Date.now().toString().slice(-4)}-${i}`,
+              id: newId('STD'),
               nisn: cols[0] || `006782${Math.floor(1000 + Math.random() * 9000)}`,
               nama: cols[1] || 'Siswa Baru',
               kelas: cols[2] || 'XII MIPA 1',

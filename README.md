@@ -7,17 +7,13 @@ Aplikasi web presensi sekolah modern yang mengadopsi seluruh fitur dari reposito
 ## 🔐 Halaman Login Akun Resmi
 
 Aplikasi dilengkapi halaman login dengan sistem autentikasi multi-role:
-* **Superadmin:**
-  * Email: `@sman1teladadminan.sch.id`
+* **Superadmin (akun bawaan):**
+  * Username: `superadmin` atau Email: `admin@sman1teladan.sch.id`
   * Password: `admin123`
-* **Petugas Piket:**
-  * Email: `piket@sman1teladan.sch.id`
-  * Password: `piket123`
-* **Wali Kelas:**
-  * Email: `walikelas@sman1teladan.sch.id`
-  * Password: `wali123`
 
-> Pengguna memasukkan email dan kata sandi secara manual. Tombol **Keluar (Logout)** tersedia di pojok kiri bawah Sidebar dan dropdown profil di header untuk mengakhiri sesi login.
+> Akun Petugas Piket dan Wali Kelas dibuat oleh Superadmin lewat menu **Data Petugas**. Akun yang ditautkan ke data guru yang menjadi wali kelas otomatis masuk sebagai Wali Kelas.
+
+> Pengguna memasukkan username/email dan kata sandi secara manual. Tombol **Keluar (Logout)** tersedia di pojok kiri bawah Sidebar dan dropdown profil di header untuk mengakhiri sesi login.
 
 ---
 
@@ -44,10 +40,13 @@ Aplikasi dilengkapi halaman login dengan sistem autentikasi multi-role:
    * **Mode Presensi Masuk & Pulang.**
 
 2. **Integrasi & Notifikasi WhatsApp Gateway (Fonnte):**
-   * Pengaturan API Key, Sender Device, dan URL Gateway.
-   * Custom template pesan untuk presensi Masuk, Pulang, dan Alfa.
-   * Simulasi pengiriman otomatis ke nomor orang tua/wali murid saat siswa scan berhasil.
-   * Log riwayat pesan WhatsApp terkirim lengkap dengan status *Delivered*.
+   * Pengiriman nyata lewat API Fonnte (`https://api.fonnte.com/send`), dilakukan dari server.
+   * Token device Fonnte diisi Superadmin di halaman WhatsApp Gateway (disimpan di server, tidak pernah dikirim balik ke browser) atau lewat variabel `FONNTE_TOKEN`.
+   * Custom template pesan untuk presensi Masuk dan Pulang (variabel `{nama}`, `{kelas}`, `{jam}`, `{tanggal}`), kirim otomatis dapat diaktifkan terpisah untuk masuk dan pulang.
+   * Notifikasi juga dikirim saat izin disetujui, saat koreksi status (opsional), dan saat siswa dicatat Alfa.
+   * Pesan Alfa memakai template tersendiri (`{nama}`, `{kelas}`, `{jam}` = batas jam alfa, `{tanggal}`).
+   * Nomor `08xx`/`+62xx` dinormalisasi otomatis ke `628xx`.
+   * Log riwayat mencatat status sebenarnya: *Terkirim* (diterima Fonnte) atau *Gagal* beserta alasannya. Log lama bertanda *Simulasi*.
 
 3. **Generator & Cetak Kartu Pelajar (QR Code ID Card):**
    * Pembuatan QR code unik secara instan untuk tiap siswa dan guru.
@@ -82,14 +81,43 @@ Aplikasi dilengkapi halaman login dengan sistem autentikasi multi-role:
 
 Pastikan Node.js telah terpasang di komputer Anda.
 
-1. **Jalankan Development Server:**
+1. **Jalankan Development Server** (frontend Vite + backend Express):
    ```bash
    npm run dev
    ```
-2. Buka browser Anda di `http://localhost:5173`.
+2. Buka browser Anda di `http://localhost:5173`. Permintaan `/api` diteruskan otomatis ke backend (`localhost:3001`).
 
-3. **Build untuk Produksi:**
+3. **Build & jalankan untuk Produksi:**
    ```bash
    npm run build
+   npm start
    ```
+   Server Express menyajikan folder `dist` sekaligus API di port `PORT` (default `3001`).
+
+### Alfa Otomatis
+Diatur Superadmin di **Pengaturan Umum Sekolah** (nonaktif secara bawaan). Server mengecek tiap menit (waktu WIB):
+* Berjalan hanya pada hari kerja sekolah dan bukan hari libur, setelah **Batas Jam Alfa**.
+* Siswa aktif yang belum punya catatan presensi hari itu (hadir/sakit/izin/dispensasi) dicatat **Alfa** (`metode: Otomatis (Sistem)`).
+* **Pengaman:** bila belum ada satu pun presensi masuk hari itu, proses dilewati (mis. hari tidak efektif yang belum didaftarkan sebagai libur).
+* Siswa yang scan masuk setelah dicatat alfa otomatis dikoreksi menjadi *Hadir (terlambat)*; izin yang disetujui mengubah alfa menjadi Sakit/Izin.
+* Pesan WhatsApp ke orang tua dikirim bila "Kirim Otomatis saat Dicatat Alfa" aktif dan token Fonnte terpasang (jeda 1,5 detik per pesan; berhenti bila token salah atau kuota habis).
+* Tombol **Catat Alfa Sekarang** menjalankannya manual (melewati batas jam, tetap menghormati hari kerja & libur).
+* Hanya siswa yang dialfakan otomatis; guru tidak.
+
+### Penyimpanan Data
+* **MySQL** dipakai jika variabel `MYSQLHOST`/`DB_HOST` (dll.) diset. Jika diset tetapi koneksi gagal, server berhenti dengan error.
+* **Tanpa konfigurasi MySQL**, server mencoba MySQL lokal; bila tidak tersedia otomatis memakai file `server/data/store.json` (cukup untuk pengembangan lokal). Paksa mode file dengan `STORAGE=file`.
+
+### Variabel Lingkungan
+| Variabel | Fungsi |
+| --- | --- |
+| `SESSION_SECRET` | Kunci penandatangan token login. Bila kosong, dibuat otomatis dan disimpan di penyimpanan data. |
+| `ADMIN_PASSWORD`, `ADMIN_EMAIL` | Password/email superadmin bawaan saat pertama kali dibuat (default `admin123`). Password tidak direset pada restart berikutnya. |
+| `FONNTE_TOKEN` | Token device Fonnte. Bila diset, dipakai lebih dulu dan tidak bisa diubah dari halaman WhatsApp Gateway. |
+| `PORT` | Port server (default `3001`). |
+
+### Keamanan
+* Login diverifikasi di server; token sesi dikirim sebagai `Authorization: Bearer`. Daftar akun & hash password tidak pernah dikirim ke browser.
+* Seluruh data aplikasi (`/api/data`) wajib login, dengan hak tulis per peran. Manajemen akun hanya untuk Superadmin.
+* Portal publik di halaman login hanya melalui endpoint terbatas: cek kehadiran (NISN atau nama lengkap) dan pengajuan izin.
 

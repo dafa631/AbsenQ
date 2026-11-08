@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { newId } from '../utils/id';
 import { 
   Plus, 
   Search, 
@@ -75,7 +76,7 @@ export default function DataSiswa({
     if (editingStudent) {
       onUpdateStudent({ ...formData, id: editingStudent.id });
     } else {
-      onAddStudent({ ...formData, id: `STD-${Date.now().toString().slice(-4)}` });
+      onAddStudent({ ...formData, id: newId('STD') });
     }
     setModalOpen(false);
   };

@@ -143,7 +143,8 @@ export default function KioskScanner({
       jam: timeStr,
       isLate: scanType === 'masuk' ? isLate : false,
       waTarget: isStudent ? person.phoneOrtu : person.phone,
-      waSent: true,
+      waState: (scanType === 'masuk' ? waConfig?.autoSendMasuk : waConfig?.autoSendPulang) ? 'pending' : 'off',
+      waError: null,
       timestamp: timeStr,
       success: true
     };
@@ -171,6 +172,16 @@ export default function KioskScanner({
         message: res.message,
         timestamp: timeStr,
         person
+      });
+      return;
+    }
+
+    // Perbarui panel WhatsApp saat server selesai mengirim (atau gagal).
+    if (res && res.wa) {
+      res.wa.then(result => {
+        const patch = { waState: result.status, waError: result.error || null, waTarget: result.target || scanRecord.waTarget };
+        setLastResult(prev => (prev === scanRecord ? { ...scanRecord, ...patch } : prev));
+        setRecentScans(prev => prev.map(s => (s === scanRecord ? { ...scanRecord, ...patch } : s)));
       });
     }
   };
@@ -476,23 +487,34 @@ export default function KioskScanner({
                       </div>
                     </div>
 
-                    {/* WhatsApp Real-time Push Status */}
-                    <div className="p-3 bg-emerald-50/70 border border-emerald-200/80 rounded-xl space-y-1.5">
-                      <div className="flex items-center justify-between text-xs font-semibold text-emerald-800">
-                        <div className="flex items-center gap-1.5">
-                          <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
-                          <span>Notifikasi WhatsApp Fonnte</span>
+                    {/* Status Pengiriman WhatsApp (sesuai hasil dari server) */}
+                    {(() => {
+                      const state = lastResult.waState;
+                      const tone = {
+                        Terkirim: 'bg-emerald-50/70 border-emerald-200/80 text-emerald-800',
+                        pending: 'bg-amber-50/70 border-amber-200/80 text-amber-800',
+                        Gagal: 'bg-rose-50/70 border-rose-200/80 text-rose-800',
+                        off: 'bg-slate-50 border-slate-200/80 text-slate-600'
+                      }[state] || 'bg-slate-50 border-slate-200/80 text-slate-600';
+                      const badge = { Terkirim: 'TERKIRIM', pending: 'MENGIRIM...', Gagal: 'GAGAL', off: 'NONAKTIF' }[state];
+                      return (
+                        <div className={`p-3 border rounded-xl space-y-1.5 ${tone}`}>
+                          <div className="flex items-center justify-between text-xs font-semibold">
+                            <div className="flex items-center gap-1.5">
+                              <MessageSquare className="w-3.5 h-3.5" />
+                              <span>Notifikasi WhatsApp Fonnte</span>
+                            </div>
+                            <span className="text-[10px] bg-white/60 px-1.5 py-0.2 rounded font-bold">{badge}</span>
+                          </div>
+                          <p className="text-[11px] leading-relaxed font-sans">
+                            {state === 'Terkirim' && <>Pesan diteruskan ke Fonnte untuk nomor wali murid (<strong>{lastResult.waTarget}</strong>).</>}
+                            {state === 'pending' && 'Mengirim pesan ke wali murid...'}
+                            {state === 'Gagal' && <>Pesan tidak terkirim: {lastResult.waError || 'terjadi kesalahan.'}</>}
+                            {state === 'off' && 'Kirim otomatis untuk jenis presensi ini sedang dinonaktifkan di pengaturan WhatsApp Gateway.'}
+                          </p>
                         </div>
-                        <span className="text-[10px] bg-emerald-200/60 text-emerald-900 px-1.5 py-0.2 rounded font-bold">
-                          TERKIRIM
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-emerald-700 leading-relaxed font-sans">
-                        Pesan otomatis berhasil dikirimkan ke nomor wali murid (<strong>{lastResult.waTarget}</strong>):
-                        <br />
-                        <em>"Ananda {lastResult.person.nama} telah tercatat {lastResult.scanType} pada {lastResult.jam} WIB."</em>
-                      </p>
-                    </div>
+                      );
+                    })()}
                   </div>
                 ) : (
                   <div className="py-8 text-center space-y-2">

@@ -1,16 +1,26 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   MessageSquareShare, 
   Send, 
   Key, 
-  Phone, 
   CheckCircle2, 
-  Radio, 
+  AlertCircle,
   Save, 
-  History,
-  FileText,
+  Trash2,
   Sparkles
 } from 'lucide-react';
+import { fetchWaConfig, saveWaToken, clearWaToken } from '../services/api';
+import { todayLocal } from '../utils/date';
+import { DEFAULT_TEMPLATE_ALFA } from '../data/waDefaults';
+
+const SAMPLE_JAM = '06:45';
+const SAMPLE_KELAS = 'XII MIPA 1';
+
+const fillTemplate = (template, values) =>
+  Object.entries(values).reduce(
+    (text, [key, value]) => text.replaceAll(`{${key}}`, value),
+    template || ''
+  );
 
 export default function WhatsAppGateway({ 
   waConfig, 
@@ -18,29 +28,111 @@ export default function WhatsAppGateway({
   waLogs, 
   onSendTestWa 
 }) {
-  const [config, setConfig] = useState({ ...waConfig });
-  const [testNumber, setTestNumber] = useState('6281234567890');
-  const [testStudent, setTestStudent] = useState('Ahmad Fathan Pratama');
-  const [testStatusMsg, setTestStatusMsg] = useState(null);
+  // Token tidak pernah disimpan di data biasa; hanya dikelola lewat server.
+  const [config, setConfig] = useState(() => {
+    const { apiKey, provider, senderNumber, ...rest } = waConfig;
+    return { autoSendAlfa: false, templateAlfa: DEFAULT_TEMPLATE_ALFA, ...rest };
+  });
+  const [tokenStatus, setTokenStatus] = useState(null); // { tokenSet, tokenSource, tokenHint }
+  const [tokenError, setTokenError] = useState(null);
+  const [tokenInput, setTokenInput] = useState('');
+  const [testNumber, setTestNumber] = useState('');
+  const [testStudent, setTestStudent] = useState('Siswa Uji Coba');
+  const [notice, setNotice] = useState(null); // { success, text }
+  const [isSaving, setIsSaving] = useState(false);
+  const [isTesting, setIsTesting] = useState(false);
   const [activeTab, setActiveTab] = useState('config'); // 'config' | 'logs'
 
-  const handleSave = (e) => {
-    e.preventDefault();
-    onSaveConfig(config);
-    setTestStatusMsg({ success: true, text: 'Konfigurasi WhatsApp Gateway berhasil disimpan!' });
-    setTimeout(() => setTestStatusMsg(null), 3000);
+  useEffect(() => {
+    fetchWaConfig()
+      .then(setTokenStatus)
+      .catch(err => setTokenError(err.message));
+  }, []);
+
+  const showNotice = (success, text, ms = 4000) => {
+    setNotice({ success, text });
+    setTimeout(() => setNotice(null), ms);
   };
 
-  const handleTestSend = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    onSendTestWa({
-      target: testNumber,
-      nama: testStudent,
-      kelas: 'XII MIPA 1',
-      jam: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
-    });
-    setTestStatusMsg({ success: true, text: `Pesan uji coba berhasil dikirim ke ${testNumber}!` });
-    setTimeout(() => setTestStatusMsg(null), 3500);
+    setIsSaving(true);
+    try {
+      if (tokenInput.trim()) {
+        setTokenStatus(await saveWaToken(tokenInput.trim()));
+        setTokenInput('');
+      }
+      onSaveConfig(config);
+      showNotice(true, 'Konfigurasi WhatsApp Gateway berhasil disimpan!');
+    } catch (err) {
+      showNotice(false, `Gagal menyimpan token: ${err.message}`, 6000);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleClearToken = async () => {
+    if (!window.confirm('Hapus token Fonnte dari server? Pengiriman WhatsApp akan berhenti sampai token diisi lagi.')) return;
+    try {
+      setTokenStatus(await clearWaToken());
+      showNotice(true, 'Token Fonnte dihapus.');
+    } catch (err) {
+      showNotice(false, err.message, 6000);
+    }
+  };
+
+  const handleTestSend = async (e) => {
+    e.preventDefault();
+    setIsTesting(true);
+    try {
+      const log = await onSendTestWa({ target: testNumber, nama: testStudent });
+      if (log.status === 'Terkirim') {
+        showNotice(true, `Pesan uji coba diteruskan ke Fonnte untuk ${log.target}. Cek WhatsApp penerima.`, 6000);
+      } else {
+        showNotice(false, `Pesan uji coba gagal: ${log.keterangan || 'terjadi kesalahan.'}`, 7000);
+      }
+    } catch (err) {
+      showNotice(false, `Pesan uji coba gagal: ${err.message}`, 7000);
+    } finally {
+      setIsTesting(false);
+    }
+  };
+
+  const previewMessage = fillTemplate(config.templateMasuk, {
+    nama: testStudent,
+    kelas: SAMPLE_KELAS,
+    jam: SAMPLE_JAM,
+    tanggal: todayLocal()
+  });
+
+  const tokenManagedByEnv = tokenStatus?.tokenSource === 'env';
+
+  const statusBadge = (log) => {
+    if (log.status === 'Terkirim') {
+      return (
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+          <CheckCircle2 className="w-3 h-3" />
+          <span>Terkirim</span>
+        </span>
+      );
+    }
+    if (log.status === 'Gagal') {
+      return (
+        <span
+          title={log.keterangan}
+          className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200"
+        >
+          <AlertCircle className="w-3 h-3" />
+          <span>Gagal</span>
+        </span>
+      );
+    }
+    // Log lama dari versi simulasi (belum benar-benar dikirim)
+    return (
+      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
+        <span>Simulasi</span>
+      </span>
+    );
   };
 
   return (
@@ -51,13 +143,20 @@ export default function WhatsAppGateway({
           <div className="flex items-center gap-2">
             <MessageSquareShare className="w-5 h-5 text-emerald-600" />
             <h2 className="text-base font-bold text-slate-900 tracking-tight">WhatsApp Gateway API (Fonnte)</h2>
-            <span className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 rounded-md border border-emerald-200">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-              Connected
-            </span>
+            {tokenStatus?.tokenSet ? (
+              <span className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 rounded-md border border-emerald-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                Token terpasang
+              </span>
+            ) : (
+              <span className="flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold bg-amber-50 text-amber-700 rounded-md border border-amber-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                {tokenStatus ? 'Token belum diatur' : 'Memeriksa...'}
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Otomatisasi pengiriman pesan presensi masuk, pulang, dan alfa ke WhatsApp wali murid.
+            Otomatisasi pengiriman pesan presensi masuk dan pulang ke WhatsApp wali murid.
           </p>
         </div>
 
@@ -82,10 +181,16 @@ export default function WhatsAppGateway({
         </div>
       </div>
 
-      {testStatusMsg && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex items-center gap-2 animate-in fade-in">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          <span>{testStatusMsg.text}</span>
+      {notice && (
+        <div className={`p-3 border rounded-xl text-xs flex items-center gap-2 animate-in fade-in ${
+          notice.success
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : 'bg-rose-50 border-rose-200 text-rose-800'
+        }`}>
+          {notice.success
+            ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            : <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />}
+          <span>{notice.text}</span>
         </div>
       )}
 
@@ -94,45 +199,46 @@ export default function WhatsAppGateway({
           {/* Form Konfigurasi (7 cols) */}
           <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-4 pb-2 border-b border-slate-100">
-              Kredensial WhatsApp API
+              Kredensial Fonnte
             </h3>
 
             <form onSubmit={handleSave} className="space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Provider API</label>
-                  <select
-                    value={config.provider}
-                    onChange={(e) => setConfig({ ...config, provider: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg outline-none font-medium"
-                  >
-                    <option value="Fonnte">Fonnte (Rekomendasi)</option>
-                    <option value="Wablas">Wablas</option>
-                    <option value="Starsender">Starsender</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Nomor Pengirim (Device)</label>
-                  <input
-                    type="text"
-                    value={config.senderNumber}
-                    onChange={(e) => setConfig({ ...config, senderNumber: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg font-mono outline-none"
-                  />
-                </div>
-              </div>
-
               <div>
-                <label className="font-semibold text-slate-700 block mb-1">API Token / Secret Key</label>
+                <label className="font-semibold text-slate-700 block mb-1">Token Device Fonnte</label>
                 <div className="relative">
                   <Key className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="password"
-                    value={config.apiKey}
-                    onChange={(e) => setConfig({ ...config, apiKey: e.target.value })}
-                    className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg font-mono outline-none focus:bg-white"
+                    autoComplete="off"
+                    value={tokenInput}
+                    disabled={tokenManagedByEnv}
+                    onChange={(e) => setTokenInput(e.target.value)}
+                    placeholder={
+                      tokenManagedByEnv
+                        ? 'Dikelola lewat FONNTE_TOKEN di server'
+                        : tokenStatus?.tokenSet
+                          ? `•••• ${tokenStatus.tokenHint} (tersimpan, isi untuk mengganti)`
+                          : 'Tempel token dari dashboard Fonnte'
+                    }
+                    className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg font-mono outline-none focus:bg-white disabled:opacity-60"
                   />
                 </div>
+                <div className="flex items-center justify-between mt-1">
+                  <p className="text-[10px] text-slate-400">
+                    Token disimpan di server dan tidak pernah ditampilkan kembali. Ambil di fonnte.com &gt; Device &gt; Token.
+                  </p>
+                  {tokenStatus?.tokenSource === 'store' && (
+                    <button
+                      type="button"
+                      onClick={handleClearToken}
+                      className="flex items-center gap-1 text-[10px] font-semibold text-rose-600 hover:text-rose-700 shrink-0 ml-3"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      Hapus token
+                    </button>
+                  )}
+                </div>
+                {tokenError && <p className="text-[10px] text-rose-600 mt-1">{tokenError}</p>}
               </div>
 
               <div className="pt-2 border-t border-slate-100">
@@ -160,11 +266,26 @@ export default function WhatsAppGateway({
                 />
               </div>
 
-              <div className="flex items-center gap-4 pt-2">
+              <div>
+                <label className="font-semibold text-slate-700 block mb-1">
+                  Template Pesan Alfa
+                </label>
+                <textarea
+                  rows={3}
+                  value={config.templateAlfa}
+                  onChange={(e) => setConfig({ ...config, templateAlfa: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg font-mono text-[11px] outline-none"
+                />
+                <p className="text-[10px] text-slate-400 mt-1">
+                  {'{jam}'} berisi batas jam alfa. Alfa dicatat otomatis jika diaktifkan di Pengaturan Umum Sekolah.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4 pt-2">
                 <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
                   <input
                     type="checkbox"
-                    checked={config.autoSendMasuk}
+                    checked={Boolean(config.autoSendMasuk)}
                     onChange={(e) => setConfig({ ...config, autoSendMasuk: e.target.checked })}
                     className="rounded text-indigo-600 focus:ring-indigo-500"
                   />
@@ -173,27 +294,37 @@ export default function WhatsAppGateway({
                 <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
                   <input
                     type="checkbox"
-                    checked={config.autoSendPulang}
+                    checked={Boolean(config.autoSendPulang)}
                     onChange={(e) => setConfig({ ...config, autoSendPulang: e.target.checked })}
                     className="rounded text-indigo-600 focus:ring-indigo-500"
                   />
                   <span>Kirim Otomatis saat Scan Pulang</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(config.autoSendAlfa)}
+                    onChange={(e) => setConfig({ ...config, autoSendAlfa: e.target.checked })}
+                    className="rounded text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span>Kirim Otomatis saat Dicatat Alfa</span>
                 </label>
               </div>
 
               <div className="pt-3 border-t border-slate-100 flex justify-end">
                 <button
                   type="submit"
-                  className="flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold shadow-xs"
+                  disabled={isSaving}
+                  className="flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white rounded-lg font-semibold shadow-xs"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>Simpan Konfigurasi</span>
+                  <span>{isSaving ? 'Menyimpan...' : 'Simpan Konfigurasi'}</span>
                 </button>
               </div>
             </form>
           </div>
 
-          {/* Test Dispatch Sandbox (5 cols) */}
+          {/* Uji Coba Kirim (5 cols) */}
           <div className="lg:col-span-5 space-y-4">
             <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 pb-2 border-b border-slate-100 flex items-center justify-between">
@@ -206,15 +337,16 @@ export default function WhatsAppGateway({
                   <label className="font-semibold text-slate-700 block mb-1">Nomor WhatsApp Tujuan</label>
                   <input
                     type="text"
+                    required
                     value={testNumber}
                     onChange={(e) => setTestNumber(e.target.value)}
-                    placeholder="6281234567890"
+                    placeholder="08123456789 atau 628123456789"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg font-mono outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="font-semibold text-slate-700 block mb-1">Simulasi Nama Siswa</label>
+                  <label className="font-semibold text-slate-700 block mb-1">Nama Siswa (untuk pratinjau)</label>
                   <input
                     type="text"
                     value={testStudent}
@@ -223,25 +355,23 @@ export default function WhatsAppGateway({
                   />
                 </div>
 
-                {/* Preview Box */}
+                {/* Preview Box: memakai template masuk yang sedang diisi */}
                 <div className="p-3 bg-emerald-50/50 border border-emerald-200/70 rounded-xl space-y-1">
-                  <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">Preview Pesan:</span>
-                  <p className="text-[11px] text-slate-700 whitespace-pre-wrap font-sans">
-                    Assalamualaikum Bpk/Ibu Wali Murid,
-                    <br/><br/>
-                    Kami informasikan bahwa ananda *{testStudent}* (Kelas: *XII MIPA 1*) telah HADIR di sekolah pada pukul *06:45 WIB*.
-                    <br/><br/>
-                    _Sistem Presensi Digital SMAN 1_
-                  </p>
+                  <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">Pratinjau Template Masuk:</span>
+                  <p className="text-[11px] text-slate-700 whitespace-pre-wrap font-sans">{previewMessage}</p>
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full flex items-center justify-center gap-2 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold shadow-xs"
+                  disabled={isTesting || !tokenStatus?.tokenSet}
+                  className="w-full flex items-center justify-center gap-2 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg font-semibold shadow-xs"
                 >
                   <Send className="w-3.5 h-3.5" />
-                  <span>Kirim Pesan Uji Coba</span>
+                  <span>{isTesting ? 'Mengirim...' : 'Kirim Pesan Uji Coba'}</span>
                 </button>
+                {!tokenStatus?.tokenSet && (
+                  <p className="text-[10px] text-amber-700">Isi dan simpan token Fonnte terlebih dahulu.</p>
+                )}
               </form>
             </div>
           </div>
@@ -279,14 +409,14 @@ export default function WhatsAppGateway({
                         {log.tipe}
                       </span>
                     </td>
-                    <td className="py-3 px-3 text-slate-600 max-w-xs truncate">
-                      {log.pesan}
+                    <td className="py-3 px-3 text-slate-600 max-w-xs">
+                      <div className="truncate" title={log.pesan}>{log.pesan}</div>
+                      {log.status === 'Gagal' && log.keterangan && (
+                        <div className="text-[10px] text-rose-600 mt-0.5">{log.keterangan}</div>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-right">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                        <CheckCircle2 className="w-3 h-3" />
-                        <span>{log.status}</span>
-                      </span>
+                      {statusBadge(log)}
                     </td>
                   </tr>
                 ))}
@@ -298,4 +428,3 @@ export default function WhatsAppGateway({
     </div>
   );
 }
-

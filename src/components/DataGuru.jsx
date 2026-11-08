@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { newId } from '../utils/id';
 import { 
   Plus, 
   Search, 
@@ -77,7 +78,7 @@ export default function DataGuru({
     if (editingTeacher) {
       onUpdateTeacher({ ...formData, id: editingTeacher.id });
     } else {
-      onAddTeacher({ ...formData, id: `TCH-${Date.now().toString().slice(-4)}` });
+      onAddTeacher({ ...formData, id: newId('TCH') });
     }
     setModalOpen(false);
   };
