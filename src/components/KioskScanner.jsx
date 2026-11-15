@@ -39,6 +39,7 @@ export default function KioskScanner({
   const [recentScans, setRecentScans] = useState([]);
 
   const html5QrCodeRef = useRef(null);
+  const processedScanKeysRef = useRef(new Set());
   const scannerContainerId = 'qr-reader-container';
 
   // Handle camera scanner lifecycle
@@ -111,18 +112,10 @@ export default function KioskScanner({
       return;
     }
 
-    // Success Match!
-    if (soundEnabled) playSuccessSound();
-    
-    // Confetti effect
-    try {
-      confetti({
-        particleCount: 50,
-        spread: 60,
-        origin: { y: 0.7 },
-        colors: ['#10B981', '#6366F1', '#3B82F6']
-      });
-    } catch (e) {}
+    const scanDate = new Date().toISOString().slice(0, 10);
+    const scanKey = `${scanDate}:${person.id}:${scanType}`;
+    if (processedScanKeysRef.current.has(scanKey)) return;
+    processedScanKeysRef.current.add(scanKey);
 
     const now = new Date();
     const timeStr = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -148,9 +141,6 @@ export default function KioskScanner({
       success: true
     };
 
-    setLastResult(scanRecord);
-    setRecentScans(prev => [scanRecord, ...prev.slice(0, 4)]);
-
     // Callback to persist in parent state
     const res = onRecordAttendance({
       personId: person.id,
@@ -172,7 +162,24 @@ export default function KioskScanner({
         timestamp: timeStr,
         person
       });
+      return;
     }
+
+    setLastResult(scanRecord);
+    setRecentScans(prev => [scanRecord, ...prev.slice(0, 4)]);
+
+    // Success Match!
+    if (soundEnabled) playSuccessSound();
+
+    // Confetti effect
+    try {
+      confetti({
+        particleCount: 50,
+        spread: 60,
+        origin: { y: 0.7 },
+        colors: ['#10B981', '#6366F1', '#3B82F6']
+      });
+    } catch (e) {}
   };
 
   const handleManualSubmit = (e) => {
